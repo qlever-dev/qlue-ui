@@ -56,8 +56,8 @@ Open the command palette with `Ctrl+P` and type a command:
 | `execute` | Run the current query |
 | `format` | Format the editor content |
 | `examples` | Browse query examples |
-| `createExample "<name>"` | Save the current query as a new example for the active endpoint |
-| `updateExample` | Update the currently loaded example |
+| `createExample "<name>" ["<section>"]` | Save the current query as a new example for the active endpoint |
+| `updateExample ["<section>"]` | Update the currently loaded example |
 | `parseTree` | Show the [SPARQL parse tree](analysis.md#parse-tree-view) |
 | `analysis` | Show the [query execution tree](analysis.md#query-execution-tree-view) |
 | `templates` | Open the [completion template editor](analysis.md#completion-template-editor) *(experimental)* |

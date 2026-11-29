@@ -3,11 +3,13 @@ import type { Editor } from '../editor/init';
 import { canDelete, createDeleteButton } from './delete_example';
 import { canReorder, createDragHandle, setupDragReorder } from './drag_reorder';
 import { setupKeywordSearch } from './keyword_search';
+import { createSectionHeader } from './sections';
 import { clearExamples, closeExamples, handleClickEvents } from './utils';
 
 interface QueryExample {
   name: string;
   query: string;
+  section?: string | null;
 }
 
 /**
@@ -49,7 +51,16 @@ export async function loadExamples(editor: Editor, serviceSlug: string) {
   const fragment = new DocumentFragment();
   const reorderable = canReorder();
   const deletable = canDelete();
+  // The examples come sorted by section. Without any section, the list has no
+  // headers at all and looks as it always did.
+  const sectioned = examples.some((example) => example.section);
+  let currentSection: string | null | undefined;
   for (const example of examples) {
+    const section = example.section || null;
+    if (sectioned && section !== currentSection) {
+      fragment.appendChild(createSectionHeader(section));
+      currentSection = section;
+    }
     const li = document.createElement('li');
     li.classList =
       'flex items-center gap-2 rounded-md px-2.5 py-2 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 cursor-pointer';

@@ -73,6 +73,39 @@ a `title` falls back to its filename as the display name. Files created
 through the API use OS-safe, enumerated names (`example-001.rq`,
 `example-002.rq`, …).
 
+The keys `title`, `section`, and `order` are metadata of the example. Any
+other key of the frontmatter, for example a `result-plot` configuration, is
+part of the query: it is loaded into the editor together with the query text.
+
+### Sections and order
+
+Two more frontmatter keys control where an example appears in the list:
+
+```sparql title="examples/osm-planet/example-007.rq"
+#+ title: Restaurants near a transit stop in Freiburg
+#+ section: Spatial joins
+#+ order: 3
+
+SELECT ...
+```
+
+Examples with the same `section` are listed together under a header with
+that name. Within a section, examples are sorted by `order` (ascending);
+examples without an `order` come last, sorted by filename.
+
+The order of the sections is set by the
+[`example_sections`](endpoints.md#field-reference) list of the endpoint:
+
+```yaml
+example_sections:
+  - Basics
+  - Spatial joins
+```
+
+Sections that are not in this list follow in alphabetical order. If only some
+examples have a section, the others are listed last under the header *Other*.
+If no example has a section, the list has no headers at all.
+
 ## Managing examples from the UI
 
 With an [`API_KEY`](../setup/docker.md#enabling-writes-with-an-api-key)
@@ -82,8 +115,12 @@ command palette with `Ctrl+P` and use:
 | Command | Action |
 |---------|--------|
 | `examples` | Browse the example queries of the active endpoint. |
-| `createExample "<name>"` | Save the current editor content as a new example for the active endpoint. |
-| `updateExample` | Overwrite the currently loaded example with the editor content. |
+| `createExample "<name>" ["<section>"]` | Save the current editor content as a new example for the active endpoint, optionally in the given section. |
+| `updateExample ["<section>"]` | Overwrite the currently loaded example with the editor content. With a section, also move the example to that section (`""` removes it from its section). |
+
+With a token stored, the example list also shows a grip next to each example.
+Drag it to reorder the examples; dropping an example below another section
+header moves it to that section.
 
 The first write prompts for the API key, which is sent as the `X-Api-Key`
 header. Changes are persisted to the `.rq` files on disk — so make sure the

@@ -36,6 +36,7 @@ export interface SparqlEndpointConfiguration {
   hidden?: boolean;
   prefixMap: Record<string, string>;
   mapViewUrl?: string;
+  exampleSections?: string[];
   queryTemplates?: CompletionTemplates;
 }
 
