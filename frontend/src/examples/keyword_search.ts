@@ -6,6 +6,7 @@
 
 import { debounce } from '../utils';
 import { highlightMatches, matchesAllKeywords, parseKeywords } from '../utils/fuzzy_filter';
+import { exampleRows, updateSectionHeaders } from './sections';
 
 export function setupKeywordSearch() {
   const examplesList = document.getElementById('examplesList')! as HTMLUListElement;
@@ -59,7 +60,7 @@ export function setupKeywordSearch() {
   });
 
   document.addEventListener('examples-loaded', () => {
-    examples = Array.from(examplesList.children) as HTMLLIElement[];
+    examples = exampleRows(examplesList);
     examplesFiltered = [...examples];
   });
 
@@ -81,6 +82,7 @@ export function setupKeywordSearch() {
         return false;
       }
     });
+    updateSectionHeaders(examplesList);
     if (hits === 0) {
       console.log('no matches :(');
       document.getElementById('noExampleMatchWarning')!.classList.remove('hidden');
@@ -102,6 +104,7 @@ export function setupKeywordSearch() {
       element.classList.remove('hidden');
       element.classList.remove(...hoverClasses);
     });
+    updateSectionHeaders(examplesList);
   }
 
   keywordSearchInput.addEventListener('input', () => {

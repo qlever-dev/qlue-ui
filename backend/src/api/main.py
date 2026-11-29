@@ -19,8 +19,9 @@ from starlette.types import Scope
 from .config_store import ConfigStore, is_dir_mode
 from .database import connect
 from .diagnostics import format_report, has_errors
-from .example_store import ExampleStore
+from .example_store import UNSET, ExampleStore
 from .models import (
+    ExamplePosition,
     ExampleQuery,
     SharedQuery,
     Slug,
@@ -255,11 +256,17 @@ async def create_endpoint(
 
 @router.get("/endpoints/{slug}/examples/")
 async def list_examples(slug: Slug) -> list[ExampleQuery]:
-    """Retrieve all example queries for an endpoint. Returns an empty list if none exist."""
+    """Retrieve all example queries for an endpoint, sorted by section and
+    order. The sections come in the order of the endpoint's `example_sections`,
+    followed by all other sections and by the examples without a section.
+    Returns an empty list if none exist."""
+    config = (await config_store.get_all()).get(slug, {})
     try:
         return [
-            ExampleQuery(name=name, query=query, order=order)
-            for name, query, order in example_store.list(slug)
+            ExampleQuery(name=name, query=query, order=order, section=section)
+            for name, query, order, section in example_store.list(
+                slug, config.get("example_sections")
+            )
         ]
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid slug")
@@ -267,14 +274,19 @@ async def list_examples(slug: Slug) -> list[ExampleQuery]:
 
 @router.put("/endpoints/{slug}/examples/", dependencies=[Depends(require_api_key)])
 async def update_example(slug: Slug, example: ExampleQuery):
-    """Overwrite the query of an existing example, preserving its frontmatter.
+    """Overwrite the query of an existing example, preserving its metadata.
     An omitted `order` leaves the example's current position untouched; `null`
-    removes it, sending the example to the end of the listing."""
+    removes it, sending the example to the end of its section. Likewise for
+    `section`, where `null` removes the example from its section."""
+    given = example.model_fields_set
     try:
-        if "order" in example.model_fields_set:
-            example_store.update(slug, example.name, example.query, example.order)
-        else:
-            example_store.update(slug, example.name, example.query)
+        example_store.update(
+            slug,
+            example.name,
+            example.query,
+            example.order if "order" in given else UNSET,
+            example.section if "section" in given else UNSET,
+        )
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid slug")
     except FileNotFoundError:
@@ -291,7 +303,9 @@ async def update_example(slug: Slug, example: ExampleQuery):
 async def create_example(slug: Slug, example: ExampleQuery):
     """Create a new example query. Returns 409 if the name is already taken."""
     try:
-        example_store.create(slug, example.name, example.query, example.order)
+        example_store.create(
+            slug, example.name, example.query, example.order, example.section
+        )
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid slug")
     except FileExistsError:
@@ -305,12 +319,21 @@ async def create_example(slug: Slug, example: ExampleQuery):
     dependencies=[Depends(require_api_key)],
     status_code=204,
 )
-async def reorder_examples(slug: Slug, names: list[str] = Body()):
-    """Reorder an endpoint's examples: the named examples are assigned
-    positions 1..n, in the given order. Examples not named are left untouched,
-    so send the complete list for a fully predictable ordering."""
+async def reorder_examples(slug: Slug, examples: list[str | ExamplePosition] = Body()):
+    """Reorder an endpoint's examples: the given examples are assigned
+    positions 1..n, in the given order. An example given as an object
+    `{name, section}` is also moved to that section (`null` for no section); an
+    example given by its name only keeps its section. Examples not given are
+    left untouched, so send the complete list for a fully predictable
+    ordering."""
+    items = [
+        (example, UNSET)
+        if isinstance(example, str)
+        else (example.name, example.section)
+        for example in examples
+    ]
     try:
-        example_store.reorder(slug, names)
+        example_store.reorder(slug, items)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid slug")
     except FileNotFoundError as e:
