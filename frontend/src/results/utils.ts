@@ -81,7 +81,7 @@ export function showLoadingScreen() {
   // Bring the animation into view if the query takes long enough to watch it.
   setTimeout(() => {
     if (!resultsLoadingScreen.classList.contains('hidden')) {
-      resultsLoadingScreen.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      resultsContainer.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   }, 300);
 }
