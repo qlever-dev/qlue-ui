@@ -5,6 +5,7 @@ import { getLatestCacheStats } from '../query_analysis/init';
 import type { QlueLsServiceConfig } from '../types/backend';
 import type { Head, Meta } from '../types/lsp_messages';
 import type { Binding } from '../types/rdf';
+import { startForest, stopForest } from './forest';
 
 export function clearQueryStats() {
   document.getElementById('resultSize')!.innerText = '?';
@@ -75,12 +76,14 @@ export function showLoadingScreen() {
   resultsContainer.classList.remove('hidden');
   resultsLoadingScreen.classList.remove('hidden');
   resultsError.classList.add('hidden');
+  startForest();
 }
 
 export function hideLoadingScreen() {
   const resultsLoadingScreen = document.getElementById('resultsLoadingScreen') as HTMLSelectElement;
 
   resultsLoadingScreen.classList.add('hidden');
+  stopForest();
 }
 
 // Hides the loading screen and shows the results container.
