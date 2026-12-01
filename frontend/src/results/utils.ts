@@ -77,6 +77,13 @@ export function showLoadingScreen() {
   resultsLoadingScreen.classList.remove('hidden');
   resultsError.classList.add('hidden');
   startForest();
+
+  // Bring the animation into view if the query takes long enough to watch it.
+  setTimeout(() => {
+    if (!resultsLoadingScreen.classList.contains('hidden')) {
+      resultsLoadingScreen.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, 300);
 }
 
 export function hideLoadingScreen() {
