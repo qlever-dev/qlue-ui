@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Config errors are reported as a readable summary instead of a Python traceback: every problem in the file is listed at once with its location, and schema violations are reported per endpoint and field. Cross-endpoint problems (no `default` endpoint, or more than one) are warnings — the backend still starts
 - `uv run python -m api.check_config [PATH]` validates a config without starting the backend and exits non-zero on errors, for use as a pre-deploy or CI check
 - Endpoints can be kept out of the public endpoint list with a `hidden` config option; a hidden endpoint is neither listed by `GET /endpoints/` nor offered in the endpoint selector, and can only be used by someone who knows its slug in the URL
+- Example queries can be grouped into sections: an optional `section` frontmatter key puts an example under a header with that name in the examples panel, and the `example_sections` config option of an endpoint sets the order of the sections. Dragging an example below another header moves it to that section, and `createExample` and `updateExample` take the section as an optional parameter
 
 ### Changed
 
@@ -28,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Frontmatter keys of an example other than `title`, `section` and `order` (for example a `result-plot` configuration) are no longer stripped from the query, they are loaded into the editor and saved with it
 - Jumping with Tab no longer leaves the cursor in the wrong place when formatting removed the line it was on (e.g. a whitespace-only line before `}`)
 - Connection errors no longer show "(undefined)"; they now display the actual network error and hint at common causes (server down, wrong endpoint URL, CORS)
 - Reflecting the loaded backend in the URL path no longer drops query parameters (e.g. `?query=...`)

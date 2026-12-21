@@ -55,6 +55,7 @@ class SparqlEndpointConfiguration(StrictCamelModel):
     sort_key: str | None = None
     prefix_map: dict[str, AnyUrl] = Field(default_factory=dict)
     map_view_url: str | None = None
+    example_sections: list[str] | None = None
     query_templates: Query_Templates | None = None
 
     @field_validator("url")
@@ -89,6 +90,7 @@ class SparqlEndpointPatch(StrictCamelModel):
     sort_key: str | None = None
     prefix_map: dict[str, AnyUrl] | None = None
     map_view_url: str | None = None
+    example_sections: list[str] | None = None
     query_templates: Query_Templates | None = None
 
     @field_validator("url")
@@ -106,6 +108,7 @@ class ExampleQuery(BaseModel):
     name: str
     query: str
     order: int | None = None
+    section: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -116,6 +119,34 @@ class ExampleQuery(BaseModel):
         if "\n" in v or "\r" in v:
             raise ValueError("Example name must not contain line breaks")
         return v
+
+    @field_validator("section")
+    @classmethod
+    def _validate_section(cls, v: str | None) -> str | None:
+        return _normalized_section(v)
+
+
+def _normalized_section(v: str | None) -> str | None:
+    """A section name without surrounding whitespace, or None if it is empty."""
+    if v is None:
+        return None
+    v = v.strip()
+    if "\n" in v or "\r" in v:
+        raise ValueError("Section name must not contain line breaks")
+    return v or None
+
+
+class ExamplePosition(BaseModel):
+    """An example in a reorder request, together with the section it is in
+    (`null` for no section)."""
+
+    name: str
+    section: str | None = None
+
+    @field_validator("section")
+    @classmethod
+    def _validate_section(cls, v: str | None) -> str | None:
+        return _normalized_section(v)
 
 
 class SharedQuery(CamelModel):

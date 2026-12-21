@@ -6,6 +6,13 @@
 
 import { apiFetch, clearApiKey, getApiKey } from '../api';
 import { settings } from '../settings/init';
+import {
+  exampleRows,
+  hasSections,
+  isSectionHeader,
+  sectionOf,
+  updateSectionHeaders,
+} from './sections';
 
 function toast(type: 'success' | 'error', message: string) {
   document.dispatchEvent(
@@ -25,11 +32,21 @@ const DRAGGING_CLASSES = ['opacity-40'];
 
 /** The example currently being dragged, or null while no drag is in progress. */
 let dragged: HTMLLIElement | null = null;
-/** The order at drag start, so a failed request can be rolled back. */
+/** The rows (examples and section headers) at drag start, so a failed request
+ * can be rolled back. */
 let orderBeforeDrag: HTMLLIElement[] = [];
+/** The request body describing the order at drag start, see `positions`. */
+let positionsBeforeDrag = '';
 
-function names(list: HTMLUListElement): string[] {
-  return Array.from(list.children).map((li) => (li as HTMLLIElement).dataset.name ?? '');
+/** The body of the reorder request: the examples in their current order.
+ * With sections, each example comes with the section it is now in, so that
+ * dragging an example below another header moves it to that section. */
+function positions(list: HTMLUListElement): string {
+  const rows = exampleRows(list);
+  if (!hasSections(list)) return JSON.stringify(rows.map((li) => li.dataset.name ?? ''));
+  return JSON.stringify(
+    rows.map((li) => ({ name: li.dataset.name ?? '', section: sectionOf(li) }))
+  );
 }
 
 /** Returns the example the pointer is currently above, or null when it is
@@ -52,6 +69,7 @@ function exampleAfter(list: HTMLUListElement, y: number): HTMLLIElement | null {
 
 function rollback(list: HTMLUListElement) {
   list.append(...orderBeforeDrag);
+  updateSectionHeaders(list);
 }
 
 function persist(list: HTMLUListElement, serviceSlug: string) {
@@ -63,7 +81,7 @@ function persist(list: HTMLUListElement, serviceSlug: string) {
   apiFetch(`endpoints/${serviceSlug}/examples/order`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey },
-    body: JSON.stringify(names(list)),
+    body: positions(list),
   })
     .then((response) => {
       if (response.ok) {
@@ -107,6 +125,7 @@ export function setupDragReorder(list: HTMLUListElement, getServiceSlug: () => s
     }
     dragged = li as HTMLLIElement;
     orderBeforeDrag = Array.from(list.children) as HTMLLIElement[];
+    positionsBeforeDrag = positions(list);
     li.classList.add('dragging', ...DRAGGING_CLASSES);
     event.dataTransfer?.setData('text/plain', li.dataset.name ?? '');
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
@@ -121,6 +140,9 @@ export function setupDragReorder(list: HTMLUListElement, getServiceSlug: () => s
     const after = exampleAfter(list, event.clientY);
     if (after === null) {
       list.appendChild(dragged);
+    } else if (after === list.firstElementChild && isSectionHeader(after)) {
+      // Above the first header there is no section, so stay below it.
+      after.after(dragged);
     } else if (after !== dragged.nextElementSibling) {
       list.insertBefore(dragged, after);
     }
@@ -134,9 +156,10 @@ export function setupDragReorder(list: HTMLUListElement, getServiceSlug: () => s
     if (!dragged) return;
     dragged.classList.remove('dragging', ...DRAGGING_CLASSES);
     dragged.draggable = false;
-    const before = orderBeforeDrag.map((li) => li.dataset.name).join('\n');
-    const changed = names(list).join('\n') !== before;
+    const changed = positions(list) !== positionsBeforeDrag;
     dragged = null;
+    // A section that lost its last example disappears.
+    updateSectionHeaders(list);
     if (changed) persist(list, getServiceSlug());
   });
 }

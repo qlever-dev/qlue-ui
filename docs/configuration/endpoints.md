@@ -67,6 +67,7 @@ letters, digits, and inner hyphens, at most 64 characters.
 | `sort_key` | string | no | Endpoints are ordered by this key in the endpoint selector (lexicographic, e.g. `A1`, `A2`, `B1`). |
 | `prefix_map` | map | no | Mapping of prefix → IRI, used by the language server for completion and for automatic `PREFIX` declarations. |
 | `map_view_url` | URL | no | Base URL of a [petrimaps](https://github.com/ad-freiburg/petrimaps) instance used to render geometry results on a map. |
+| `example_sections` | list | no | Order of the [sections](examples.md#sections-and-order) in the list of example queries. |
 | `query_templates` | map | no | Templates the language server uses to compute completion queries, see [below](#completion-query-templates). |
 | `preset` | list | no | Names of [presets](#presets) to apply, merged left to right. |
 

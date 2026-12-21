@@ -20,73 +20,116 @@ import yaml
 # may still drop in their own `.rq` files with arbitrary names; those without a
 # `title` fall back to the filename as their name.
 #
-# An optional `order` key controls the position of an example in the listing:
+# An optional `order` key controls the position of an example in the listing,
+# and an optional `section` key groups examples under a common header:
 #
 #     #+ title: My example query
+#     #+ section: Spatial joins
 #     #+ order: 20
 #
-# Examples are sorted by `order` ascending; those without one sort after all
-# ordered examples. Ties — and unordered examples — fall back to filename order.
+# Examples are sorted by section first (see `_section_rank`), then by `order`
+# ascending; those without an `order` sort after all ordered examples of their
+# section. Ties, and unordered examples, fall back to filename order.
+#
+# Only the keys `title`, `section`, and `order` belong to the store. Any other
+# key of the frontmatter (for example `result-plot`, which configures how the
+# result is rendered) is part of the query: it is served and saved together
+# with the query text.
 _PREFIX = "#+"
 _ENUMERATED_RE = re.compile(r"^example-(\d+)$")
+_TOP_LEVEL_KEY_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:")
 _TITLE_KEY = "title"
 _ORDER_KEY = "order"
+_SECTION_KEY = "section"
+_STORE_KEYS = (_TITLE_KEY, _SECTION_KEY, _ORDER_KEY)
 
 
 class _Unset:
-    """Sentinel distinguishing an omitted *order* argument from an explicit None."""
+    """Sentinel distinguishing an omitted argument from an explicit None."""
 
 
-_UNSET = _Unset()
+UNSET = _Unset()
+
+
+def _strip_prefix(line: str) -> str | None:
+    """The YAML content of a `#+` frontmatter line, or None if *line* is not
+    one."""
+    stripped = line.rstrip("\r\n")
+    if not stripped.startswith(_PREFIX):
+        return None
+    content = stripped[len(_PREFIX) :]
+    # Drop the single separating space.
+    return content[1:] if content.startswith(" ") else content
 
 
 def _split_frontmatter(text: str) -> tuple[dict[str, Any], str, str]:
-    """Split *text* into (metadata, frontmatter_raw, body).
+    """Split *text* into (metadata, frontmatter_raw, query).
 
-    The leading run of `#+ …` lines is parsed as YAML to produce *metadata*.
-    *frontmatter_raw* is that block verbatim — including a single blank
-    separator line if present — so it can be preserved on update. *body* is the
-    query text with the block removed.
+    The leading run of `#+ ...` lines is a YAML mapping. Its keys from
+    `_STORE_KEYS` are the *metadata*, and *frontmatter_raw* are their lines
+    verbatim, so that they can be preserved on update. All other lines of the
+    block are part of the *query*, which is the text with the metadata lines
+    removed (and, if nothing of the block remains, without the blank line
+    after it).
     """
     lines = text.splitlines(keepends=True)
-    yaml_lines: list[str] = []
     end = 0
-    for line in lines:
-        stripped = line.rstrip("\r\n")
-        if not stripped.startswith(_PREFIX):
-            break
-        content = stripped[len(_PREFIX) :]
-        if content.startswith(" "):  # drop the single separating space
-            content = content[1:]
-        yaml_lines.append(content)
+    while end < len(lines) and _strip_prefix(lines[end]) is not None:
         end += 1
+    try:
+        loaded = yaml.safe_load(
+            "\n".join(_strip_prefix(line) or "" for line in lines[:end])
+        )
+    except yaml.YAMLError:
+        loaded = None
+    # A block that is not a YAML mapping is not ours, leave it in the query.
+    if not isinstance(loaded, dict):
+        return {}, "", text
 
-    meta: dict[str, Any] = {}
-    if yaml_lines:
-        try:
-            loaded = yaml.safe_load("\n".join(yaml_lines))
-        except yaml.YAMLError:
-            loaded = None
-        if isinstance(loaded, dict):
-            meta = loaded
+    # Each top-level key owns its line and the (indented) lines after it.
+    store_lines: list[str] = []
+    query_lines: list[str] = []
+    target = query_lines
+    for line in lines[:end]:
+        key = _TOP_LEVEL_KEY_RE.match(_strip_prefix(line) or "")
+        if key:
+            target = store_lines if key.group(1) in _STORE_KEYS else query_lines
+        target.append(line)
+    meta = {key: loaded[key] for key in _STORE_KEYS if key in loaded}
 
     # Absorb a single blank separator line into the frontmatter block.
-    if yaml_lines and end < len(lines) and lines[end].strip() == "":
+    if not query_lines and end < len(lines) and lines[end].strip() == "":
         end += 1
-    return meta, "".join(lines[:end]), "".join(lines[end:])
+    return meta, "".join(store_lines), "".join(query_lines + lines[end:])
 
 
-def _build_content(meta: dict[str, Any], query: str) -> str:
+def _join(frontmatter: str, query: str) -> str:
+    """The file content for *frontmatter* (complete `#+` lines, see
+    `_split_frontmatter` and `_dump_frontmatter`) and *query*. Metadata keys in
+    the frontmatter of *query* itself are dropped, they are set via the API."""
+    _, _, query = _split_frontmatter(query)
+    if not frontmatter:
+        return query
+    # If the query starts with frontmatter of its own, the two form one block.
+    separator = "" if query.startswith(_PREFIX) else "\n"
+    return f"{frontmatter}{separator}{query}"
+
+
+def _dump_frontmatter(meta: dict[str, Any]) -> str:
     dumped = yaml.safe_dump(
-        meta,
+        {key: meta[key] for key in _STORE_KEYS if key in meta},
         default_flow_style=False,
         allow_unicode=True,
         sort_keys=False,
     ).rstrip("\n")
-    frontmatter = "\n".join(
-        f"{_PREFIX} {line}" if line else _PREFIX for line in dumped.splitlines()
+    return "".join(
+        f"{_PREFIX} {line}\n" if line else f"{_PREFIX}\n"
+        for line in dumped.splitlines()
     )
-    return f"{frontmatter}\n\n{query}"
+
+
+def _build_content(meta: dict[str, Any], query: str) -> str:
+    return _join(_dump_frontmatter(meta), query)
 
 
 def _title_of(meta: dict[str, Any], path: Path) -> str:
@@ -99,10 +142,35 @@ def _order_of(meta: dict[str, Any]) -> int | None:
     return order if isinstance(order, int) and not isinstance(order, bool) else None
 
 
-def _sort_key(meta: dict[str, Any], path: Path) -> tuple[bool, int, str]:
-    """Sort by `order` ascending, unordered examples last, ties by filename."""
+def _section_of(meta: dict[str, Any]) -> str | None:
+    section = meta.get(_SECTION_KEY)
+    if section in (None, ""):
+        return None
+    return str(section).strip() or None
+
+
+def _section_rank(section: str | None, section_order: list[str]) -> tuple[int, str]:
+    """Sections from *section_order* come first, in that order, then all other
+    sections alphabetically, and the examples without a section last."""
+    if section is None:
+        return (2, "")
+    if section in section_order:
+        return (0, f"{section_order.index(section):09d}")
+    return (1, section.casefold())
+
+
+def _sort_key(
+    meta: dict[str, Any], path: Path, section_order: list[str]
+) -> tuple[tuple[int, str], bool, int, str]:
+    """Sort by section, then by `order` ascending, unordered examples last,
+    ties by filename."""
     order = _order_of(meta)
-    return (order is None, order or 0, path.name)
+    return (
+        _section_rank(_section_of(meta), section_order),
+        order is None,
+        order or 0,
+        path.name,
+    )
 
 
 def name_of(path: Path) -> str:
@@ -147,21 +215,33 @@ class ExampleStore:
             return 0
         return sum(1 for _ in self._base_dir.glob("*/*.rq"))
 
-    def list(self, slug: str) -> list[tuple[str, str, int | None]]:
-        """Return (name, query, order) triples for an endpoint, sorted by
-        `order`, or [] if the endpoint has none."""
+    def list(
+        self, slug: str, section_order: list[str] | None = None
+    ) -> list[tuple[str, str, int | None, str | None]]:
+        """Return (name, query, order, section) tuples for an endpoint, sorted
+        by section (see `_section_rank`) and `order`, or [] if the endpoint has
+        none."""
         slug_dir = self._slug_dir(slug)
         if not slug_dir.is_dir():
             return []
         examples = []
         for path in sorted(slug_dir.glob("*.rq")):
             meta, _, body = _split_frontmatter(path.read_text())
-            examples.append((_sort_key(meta, path), _title_of(meta, path), body, meta))
+            key = _sort_key(meta, path, section_order or [])
+            examples.append((key, _title_of(meta, path), body, meta))
         examples.sort(key=lambda e: e[0])
-        return [(name, body, _order_of(meta)) for _, name, body, meta in examples]
+        return [
+            (name, body, _order_of(meta), _section_of(meta))
+            for _, name, body, meta in examples
+        ]
 
     def create(
-        self, slug: str, name: str, query: str, order: int | None = None
+        self,
+        slug: str,
+        name: str,
+        query: str,
+        order: int | None = None,
+        section: str | None = None,
     ) -> None:
         """Create a new example. Raises FileExistsError if *name* is taken."""
         slug_dir = self._slug_dir(slug)
@@ -169,6 +249,8 @@ class ExampleStore:
             raise FileExistsError(name)
         slug_dir.mkdir(parents=True, exist_ok=True)
         meta: dict[str, Any] = {_TITLE_KEY: name}
+        if section:
+            meta[_SECTION_KEY] = section
         if order is not None:
             meta[_ORDER_KEY] = order
         (slug_dir / self._next_filename(slug_dir)).write_text(
@@ -176,43 +258,57 @@ class ExampleStore:
         )
 
     def update(
-        self, slug: str, name: str, query: str, order: int | None | _Unset = _UNSET
+        self,
+        slug: str,
+        name: str,
+        query: str,
+        order: int | None | _Unset = UNSET,
+        section: str | None | _Unset = UNSET,
     ) -> None:
-        """Overwrite an existing example's query. The frontmatter is preserved
-        verbatim unless *order* is given, in which case that key is set (or
-        removed, when None) and the rest of the frontmatter is kept.
+        """Overwrite an existing example's query. The metadata is preserved
+        verbatim unless *order* or *section* is given, in which case that key
+        is set (or removed, when None) and the rest is kept.
         Raises FileNotFoundError if *name* does not exist."""
         slug_dir = self._slug_dir(slug)
         path = self._find_by_name(slug_dir, name)
         if path is None:
             raise FileNotFoundError(name)
         meta, frontmatter_raw, _ = _split_frontmatter(path.read_text())
-        if isinstance(order, _Unset):
-            path.write_text(frontmatter_raw + query)
+        if isinstance(order, _Unset) and isinstance(section, _Unset):
+            path.write_text(_join(frontmatter_raw, query))
             return
         meta.setdefault(_TITLE_KEY, _title_of(meta, path))
-        if order is None:
-            meta.pop(_ORDER_KEY, None)
-        else:
-            meta[_ORDER_KEY] = order
+        for key, value in ((_ORDER_KEY, order), (_SECTION_KEY, section)):
+            if isinstance(value, _Unset):
+                continue
+            if value in (None, ""):
+                meta.pop(key, None)
+            else:
+                meta[key] = value
         path.write_text(_build_content(meta, query))
 
-    def reorder(self, slug: str, names: list[str]) -> None:
-        """Assign `order` 1..n to the named examples, in the given order.
-        Examples not listed are left untouched — send the complete list to get
-        a fully predictable ordering. Raises FileNotFoundError for an unknown
-        name; nothing is written unless every name resolves."""
+    def reorder(self, slug: str, items: list[tuple[str, str | None | _Unset]]) -> None:
+        """Assign `order` 1..n to the named examples, in the given order. Each
+        item is a (name, section) pair; the section is set (or removed, when
+        None) unless it is `UNSET`. Examples not listed are left untouched, so
+        send the complete list to get a fully predictable ordering. Raises
+        FileNotFoundError for an unknown name; nothing is written unless every
+        name resolves."""
         slug_dir = self._slug_dir(slug)
         paths = []
-        for name in names:
+        for name, _ in items:
             path = self._find_by_name(slug_dir, name)
             if path is None:
                 raise FileNotFoundError(name)
             paths.append(path)
-        for position, path in enumerate(paths, start=1):
+        for position, (path, (_, section)) in enumerate(zip(paths, items), start=1):
             meta, _, body = _split_frontmatter(path.read_text())
             meta.setdefault(_TITLE_KEY, _title_of(meta, path))
             meta[_ORDER_KEY] = position
+            if section in (None, ""):
+                meta.pop(_SECTION_KEY, None)
+            elif not isinstance(section, _Unset):
+                meta[_SECTION_KEY] = section
             path.write_text(_build_content(meta, body))
 
     def delete(self, slug: str, name: str) -> None:

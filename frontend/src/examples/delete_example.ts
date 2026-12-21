@@ -1,5 +1,6 @@
 import { apiFetch, clearApiKey, getApiKey } from '../api';
 import { settings } from '../settings/init';
+import { updateSectionHeaders } from './sections';
 
 function toast(type: 'success' | 'error', message: string) {
   document.dispatchEvent(
@@ -39,7 +40,9 @@ export function createDeleteButton(li: HTMLLIElement, serviceSlug: string): HTML
     })
       .then((response) => {
         if (response.ok) {
+          const list = li.parentElement as HTMLUListElement | null;
           li.remove();
+          if (list) updateSectionHeaders(list);
           toast('success', `Example "${name}" deleted.`);
         } else if (response.status === 403) {
           clearApiKey();

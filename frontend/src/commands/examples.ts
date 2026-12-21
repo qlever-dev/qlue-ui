@@ -11,7 +11,14 @@ function toast(type: 'success' | 'error', message: string) {
   );
 }
 
-export async function updateExample(editor: Editor) {
+/** Usage: `updateExample ["<section>"]`. With a section, the example is also
+ * moved to that section; an empty section removes it from its section. */
+export async function updateExample(editor: Editor, params: string[] = []) {
+  if (params.length > 1) {
+    toast('error', 'Usage: updateExample ["&lt;section&gt;"]');
+    return;
+  }
+  const section = params.length === 1 ? { section: params[0].trim() || null } : {};
   const example = getActiveTabExampleOrigin();
   if (!example) {
     toast('error', 'No example is associated with this query.');
@@ -24,7 +31,7 @@ export async function updateExample(editor: Editor) {
   apiFetch(`endpoints/${example.service}/examples/`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey },
-    body: JSON.stringify({ name: example.name, query: editor.getContent() }),
+    body: JSON.stringify({ name: example.name, query: editor.getContent(), ...section }),
   })
     .then(async (response) => {
       if (!response.ok) {
@@ -46,10 +53,11 @@ export async function updateExample(editor: Editor) {
 }
 
 export async function createExample(editor: Editor, params: string[]) {
-  if (params.length > 1) {
-    toast('error', 'Usage: createExample "&lt;name&gt;"');
+  if (params.length > 2) {
+    toast('error', 'Usage: createExample "&lt;name&gt;" ["&lt;section&gt;"]');
     return;
   }
+  const section = params[1]?.trim() || null;
   const name = params[0] ?? getActiveTabName();
 
   if (getActiveTabExampleOrigin()?.name === name) {
@@ -71,7 +79,7 @@ export async function createExample(editor: Editor, params: string[]) {
   apiFetch(`endpoints/${slug}/examples/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Api-Key': apiKey },
-    body: JSON.stringify({ name, query }),
+    body: JSON.stringify({ name, query, section }),
   })
     .then((response) => {
       if (response.status === 409) {
