@@ -198,4 +198,5 @@ query_templates:
       {{ entity }} rdfs:label ?qls_label .
       OPTIONAL { {{ entity }} rdfs:comment ?qls_alias }
     }
+    ORDER BY DESC(LANG(?qls_label) = "en") DESC(LANG(?qls_label) = "mul")
     LIMIT 1
