@@ -4,7 +4,9 @@
 // │ Licensed under the MIT license. │ \\
 // └─────────────────────────────────┘ \\
 
+import { ContextKeyExpr, MenuId, MenuRegistry } from '@codingame/monaco-vscode-api/monaco';
 import * as monaco from 'monaco-editor';
+import { PasteAction } from 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard';
 import { openCommandPrompt } from '../commands/utils';
 import { closeAllModals } from '../keybindings';
 import { settings } from '../settings/init';
@@ -28,6 +30,30 @@ export function setup_key_bindings(editor: Editor) {
       window.dispatchEvent(new Event('cancel-or-execute'));
     },
   });
+
+  // NOTE: Monaco omits "Paste" from the context menu in Firefox, so add our own.
+  //       navigator.clipboard is undefined on plain HTTP, there only Ctrl + V works.
+  if (!PasteAction && navigator.clipboard) {
+    monacoEditor.addAction({
+      id: 'paste-from-clipboard',
+      label: 'Paste',
+      contextMenuGroupId: '9_cutcopypaste',
+      contextMenuOrder: 4,
+      run() {
+        return navigator.clipboard
+          .readText()
+          .then((text) => monacoEditor.trigger('keyboard', 'paste', { text }))
+          .catch((error) => console.error('Paste failed:', error));
+      },
+    });
+  }
+
+  // NOTE: hide "Command Palette..." from the context menu, Monaco has no option for this.
+  for (const item of MenuRegistry.getMenuItems(MenuId.EditorContext)) {
+    if ('command' in item && item.command.id === 'workbench.action.showCommands') {
+      item.when = ContextKeyExpr.false();
+    }
+  }
 
   // NOTE: format on Ctrl + f
   monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => {

@@ -163,7 +163,7 @@ export function buildWrapperConfig(initial: string) {
       lineDecorationsWidth: 0,
       lineNumbersMinChars: 2,
       glyphMargin: true,
-      contextmenu: false,
+      contextmenu: true,
       folding: true,
       foldingImportsByDefault: false,
       wordBasedSuggestions: 'off',
