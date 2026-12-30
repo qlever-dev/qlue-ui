@@ -315,6 +315,7 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
   let head: Head | undefined;
   let first_bindings = true;
   let results_count = 0;
+  const liveSizeUpdates = new AbortController();
   // NOTE: For a lazy sparql query, the languag server will send "qlueLs/partialResult"
   // notifications. These contain a partial result.
   editor.languageClient.onNotification('qlueLs/partialResult', (partialResult: PartialResult) => {
@@ -323,6 +324,9 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
       renderTableHeader(head);
       showResults();
     } else if ('meta' in partialResult) {
+      // NOTE: this is the final result size. Runtime information that is processed
+      // after it may be outdated and must not overwrite it.
+      liveSizeUpdates.abort();
       showQueryMetaData(partialResult.meta);
     } else {
       renderTableRows(head!, partialResult.bindings, results_count);
@@ -340,8 +344,14 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
   const sizeEl = document.getElementById('resultSize')!;
   sizeEl.classList.remove('normal-nums');
   sizeEl.classList.add('tabular-nums');
-  window.addEventListener('query-result-size', (event) => {
-    const { size } = (event as CustomEvent<QueryResultSizeDetails>).detail;
-    document.getElementById('resultSize')!.innerText = size.toLocaleString('en-US');
-  });
+  window.addEventListener(
+    'query-result-size',
+    (event) => {
+      const { size } = (event as CustomEvent<QueryResultSizeDetails>).detail;
+      document.getElementById('resultSize')!.innerText = size.toLocaleString('en-US');
+    },
+    { signal: liveSizeUpdates.signal }
+  );
+  // NOTE: a query that fails or is canceled never sends its final result size.
+  window.addEventListener('execute-ended', () => liveSizeUpdates.abort(), { once: true });
 }
