@@ -21,6 +21,7 @@
     "vite-plugin-wasm": "3.6.0"
   },
   "dependencies": {
+    "@codingame/monaco-vscode-api": "37.6.1",
     "@tailwindcss/vite": "4.3.3",
     "d3": "7.9.0",
     "monaco-editor": "npm:@codingame/monaco-vscode-editor-api@37.6.1",
