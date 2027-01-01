@@ -33,6 +33,7 @@ import {
   clearQueryStats,
   type QueryStatus,
   scrollToResults,
+  showCacheStats,
   showLoadingScreen,
   showMapViewButton,
   showQueryMetaData,
@@ -43,6 +44,8 @@ import {
 } from './utils';
 import 'sparql-results';
 import type { PetrimapsRenderConfig, SparqlResults, TableRenderConfig } from 'sparql-results';
+import { clearCache } from '../buttons/clear_cache';
+import { latestCacheStatsReady, watchQueryExecution } from '../query_analysis/init';
 import { render_query_error } from './error';
 
 const pageSize = 100;
@@ -78,10 +81,25 @@ export async function setupResults(editor: Editor) {
 }
 
 function handleSignals(editor: Editor) {
-  window.addEventListener('execute-start-request', () => {
+  window.addEventListener('execute-start-request', async () => {
     if (queryStatus === 'idle') {
       queryStatus = 'running';
       window.dispatchEvent(new CustomEvent('execute-started'));
+      // NOTE: With the `Clear Cache` pin set, wait for the clear before
+      // running, otherwise the query might still hit the cache.
+      if (settings.general.clearCacheBeforeExecute) {
+        await clearCache(editor, ['quiet']).catch(() => {});
+        // NOTE: A cancel during the clear arrives before executeQuery
+        // listens for it, so handle it here.
+        // The cast undoes TS narrowing to 'running', which doesn't see the
+        // cancel listener changing queryStatus during the await.
+        if ((queryStatus as QueryStatus) === 'canceling') {
+          window.dispatchEvent(
+            new CustomEvent('execute-ended', { detail: { result: 'canceled' } })
+          );
+          return;
+        }
+      }
       executeQueryAndShowResults(editor);
     } else {
       document.dispatchEvent(
@@ -142,6 +160,7 @@ async function executeQueryAndShowResults(editor: Editor) {
     0
   )
     .then((result) => {
+      latestCacheStatsReady().then(showCacheStats);
       showResults();
       stopQueryTimer(timer);
       const operationTime = getOperationTimeMs(result);
@@ -196,7 +215,9 @@ async function executeQuery(
     })
   );
 
+  let canceled = false;
   window.addEventListener('execute-cancle-request', () => {
+    canceled = true;
     editor.languageClient
       .sendRequest('qlueLs/cancelQuery', {
         queryId,
@@ -210,6 +231,28 @@ async function executeQuery(
         );
       });
   });
+
+  // NOTE: The websocket that receives the runtime information has to be
+  // connected before the query is sent, otherwise a query that finishes
+  // quickly is already forgotten by QLever when the websocket arrives, and the
+  // analysis tree stays empty (see `watchQueryExecution`).
+  await watchQueryExecution(queryId).catch((err) => {
+    console.error(err);
+    document.dispatchEvent(
+      new CustomEvent('toast', {
+        detail: {
+          type: 'warning',
+          message: 'Could not connect to query-watch web-socket',
+          duration: 3000,
+        },
+      })
+    );
+  });
+
+  if (canceled) {
+    // NOTE: throws, like for a query that is canceled while it runs.
+    render_query_error({ data: { type: 'Canceled', query } });
+  }
 
   const response = (await editor.languageClient
     .sendRequest('qlueLs/executeOperation', {
@@ -272,6 +315,7 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
   let head: Head | undefined;
   let first_bindings = true;
   let results_count = 0;
+  const liveSizeUpdates = new AbortController();
   // NOTE: For a lazy sparql query, the languag server will send "qlueLs/partialResult"
   // notifications. These contain a partial result.
   editor.languageClient.onNotification('qlueLs/partialResult', (partialResult: PartialResult) => {
@@ -280,6 +324,9 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
       renderTableHeader(head);
       showResults();
     } else if ('meta' in partialResult) {
+      // NOTE: this is the final result size. Runtime information that is processed
+      // after it may be outdated and must not overwrite it.
+      liveSizeUpdates.abort();
       showQueryMetaData(partialResult.meta);
     } else {
       renderTableRows(head!, partialResult.bindings, results_count);
@@ -297,9 +344,14 @@ function renderLazyResults(editor: Editor, renderConfig: PetrimapsRenderConfig |
   const sizeEl = document.getElementById('resultSize')!;
   sizeEl.classList.remove('normal-nums');
   sizeEl.classList.add('tabular-nums');
-  window.addEventListener('query-result-size', (event) => {
-    const { size } = (event as CustomEvent<QueryResultSizeDetails>).detail;
-    document.getElementById('resultSize')!.innerText = size.toLocaleString('en-US');
-  });
-  // Hallo, Ianni!
+  window.addEventListener(
+    'query-result-size',
+    (event) => {
+      const { size } = (event as CustomEvent<QueryResultSizeDetails>).detail;
+      document.getElementById('resultSize')!.innerText = size.toLocaleString('en-US');
+    },
+    { signal: liveSizeUpdates.signal }
+  );
+  // NOTE: a query that fails or is canceled never sends its final result size.
+  window.addEventListener('execute-ended', () => liveSizeUpdates.abort(), { once: true });
 }

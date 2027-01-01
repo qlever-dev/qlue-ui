@@ -25,6 +25,7 @@ prefix_map:
   npx: http://purl.org/nanopub/x/
   obo: http://purl.obolibrary.org/obo/
   oboInOwl: http://www.geneontology.org/formats/oboInOwl#
+  ontolex: http://www.w3.org/ns/lemon/ontolex#
   osmwiki: 'https://www.openstreetmap.org/wiki/Key:'
   owl: http://www.w3.org/2002/07/owl#
   pav: http://purl.org/pav/
