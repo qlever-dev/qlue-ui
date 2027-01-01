@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hover of the `qlever_default` preset showed a label in an arbitrary language for entities with labels in several languages (e.g. on Wikidata). It now prefers the English label, then the `mul` label, and only then falls back to any other label
 - Jumping with Tab no longer leaves the cursor in the wrong place when formatting removed the line it was on (e.g. a whitespace-only line before `}`)
 - Connection errors no longer show "(undefined)"; they now display the actual network error and hint at common causes (server down, wrong endpoint URL, CORS)
 - Reflecting the loaded backend in the URL path no longer drops query parameters (e.g. `?query=...`)
