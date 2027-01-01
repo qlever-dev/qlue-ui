@@ -14,6 +14,7 @@ import { initStep } from '../timing';
 import { setup_commands } from './commands';
 import { buildWrapperConfig, waitForLanguageServer } from './config/config';
 import { setup_key_bindings } from './keys';
+import { foldFrontmatter } from './utils';
 
 /**
  * Wrapper around the Monaco editor and its LSP language client.
@@ -85,6 +86,15 @@ export async function setupEditor(container_id: string): Promise<Editor> {
 
     // NOTE: Initially focus the editor.
     editorApp.getEditor()!.focus();
+
+    // NOTE: Fold the frontmatter comment whenever a query is loaded into the
+    // editor. That is either a new model (tabs, shared queries) or a replaced
+    // content (examples), but not an edit by the user.
+    const foldLoadedQuery = () => setTimeout(() => foldFrontmatter(editorApp.getEditor()!), 0);
+    editorApp.getEditor()!.onDidChangeModel(foldLoadedQuery);
+    editorApp.getEditor()!.onDidChangeModelContent((event) => {
+      if (event.isFlush) foldLoadedQuery();
+    });
 
     // NOTE: Re-layout the editor when the editor area is resized.
     const editorArea = document.getElementById('editorArea');
