@@ -1,6 +1,7 @@
 import * as d3 from 'd3';
 import type { PetrimapsRenderConfig } from 'sparql-results';
 import type { Editor } from '../editor/init';
+import { getLatestCacheStats } from '../query_analysis/init';
 import type { QlueLsServiceConfig } from '../types/backend';
 import type { Head, Meta } from '../types/lsp_messages';
 import type { Binding } from '../types/rdf';
@@ -10,6 +11,27 @@ export function clearQueryStats() {
   document.getElementById('queryTimeTotal')!.innerText = '0';
   document.getElementById('queryTimeCompute')!.innerText = '0';
   document.getElementById('queryTimeComputeContainer')!.classList.add('hidden');
+  document.getElementById('cacheStatsContainer')!.classList.add('hidden');
+}
+
+/**
+ * Shows how many operations of the latest query were read from the cache.
+ * Stays hidden if there is no query execution tree (e.g. not a QLever engine).
+ */
+export function showCacheStats() {
+  const stats = getLatestCacheStats();
+  if (stats == null) return;
+  const cached = stats.cachedNotPinned > 0;
+  document.getElementById('cacheStatsLabel')!.innerText = cached
+    ? `${stats.cachedNotPinned} cached`
+    : 'Nothing was cached';
+  document.getElementById('cacheStatsIconCached')!.classList.toggle('hidden', !cached);
+  document.getElementById('cacheStatsIconNotCached')!.classList.toggle('hidden', cached);
+  const operations = (n: number) => `${n} ${n === 1 ? 'operation was' : 'operations were'}`;
+  document.getElementById('cacheStatsPinned')!.innerText = operations(stats.cachedPinned);
+  document.getElementById('cacheStatsNotPinned')!.innerText = operations(stats.cachedNotPinned);
+  document.getElementById('cacheStatsComputed')!.innerText = operations(stats.computed);
+  document.getElementById('cacheStatsContainer')!.classList.remove('hidden');
 }
 
 export function showQueryMetaData(meta: Meta) {
@@ -28,13 +50,13 @@ export function showResultsSize(size: number) {
   sizeEl.innerText = size.toLocaleString('en-US');
 }
 
-export function hideLoadingAnimation() {
+export function hideReloadingAnimation() {
   const resultReloadingAnimation = document.getElementById('resultReloadingAnimation')!;
   resultReloadingAnimation.classList.add('hidden');
   resultReloadingAnimation.classList.remove('flex');
 }
 
-export function showLoadingAnimation() {
+export function showReloadingAnimation() {
   const resultReloadingAnimation = document.getElementById('resultReloadingAnimation')!;
   resultReloadingAnimation.classList.remove('hidden');
   resultReloadingAnimation.classList.add('flex');
@@ -55,15 +77,19 @@ export function showLoadingScreen() {
   resultsError.classList.add('hidden');
 }
 
+export function hideLoadingScreen() {
+  const resultsLoadingScreen = document.getElementById('resultsLoadingScreen') as HTMLSelectElement;
+
+  resultsLoadingScreen.classList.add('hidden');
+}
+
 // Hides the loading screen and shows the results container.
 // Also scrolles to the results container.
 export function showResults() {
   const resultsTableContainer = document.getElementById(
     'resultsTableContainer'
   ) as HTMLSelectElement;
-  const resultsLoadingScreen = document.getElementById('resultsLoadingScreen') as HTMLSelectElement;
-
-  resultsLoadingScreen.classList.add('hidden');
+  hideLoadingScreen();
   resultsTableContainer.classList.remove('hidden');
 }
 
@@ -155,19 +181,33 @@ export async function showMapViewButton(
     mapViewButton?.classList.remove('hidden');
     mapViewButton?.classList.add('flex');
     const query: string = editor.getContent();
+    const URLSearchParams = buildURLSearchParams(backend.url, query, renderConfig);
 
-    const params = new URLSearchParams({
-      query,
-      backend: backend.url,
-      cfg: JSON.stringify({
-        layers: renderConfig?.layers,
-      }),
-    });
-    mapViewButton.href = `${mapViewBaseUrl}?${new URLSearchParams(params)}`;
+    mapViewButton.href = `${mapViewBaseUrl}?${URLSearchParams}`;
     return;
   }
   mapViewButton?.classList.add('hidden');
   mapViewButton?.classList.remove('flex');
+}
+
+function buildURLSearchParams(
+  backend: string,
+  query: string,
+  renderConfig: PetrimapsRenderConfig | null
+): URLSearchParams {
+  if (renderConfig) {
+    return new URLSearchParams({
+      backend,
+      cfg: JSON.stringify({
+        query,
+        layers: renderConfig?.layers,
+      }),
+    });
+  }
+  return new URLSearchParams({
+    backend,
+    query,
+  });
 }
 
 function lastBindingIsWKTliteral(head: Head, bindings: Binding[]): boolean {
