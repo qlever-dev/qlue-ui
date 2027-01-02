@@ -1,0 +1,19 @@
+#+ title: Population of Freiburg over time (line plot)
+
+#+ result-plot:
+#+   type: lineplot
+#+   x: date
+#+   y: population
+#+   xLabel: Date
+#+   yLabel: Inhabitants
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+SELECT ?date (MAX(?population_) AS ?population) WHERE {
+  wd:Q2833 p:P1082 ?statement .
+  ?statement ps:P1082 ?population_ .
+  ?statement pq:P585 ?date .
+}
+GROUP BY ?date
+ORDER BY ?date
