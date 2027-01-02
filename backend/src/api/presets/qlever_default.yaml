@@ -66,7 +66,7 @@ query_templates:
           OPTIONAL {
             ?qui_tmp_1 skos:altLabel ?alias FILTER (LANG(?alias) = "en")
           }
-          FILTER (REGEX(STR(?name), "{{ search_term }}", "i") || REGEX(STR(?alias), "{{ search_term }}", "i"))
+          FILTER (REGEX(STR(?name), "^{{ search_term }}") || REGEX(STR(?alias), "^{{ search_term }}"))
         {% endif %}
       }
       GROUP BY ?qls_entity
@@ -106,7 +106,7 @@ query_templates:
         OPTIONAL {
           ?qui_tmp_1 skos:altLabel ?alias FILTER (LANG(?alias) = "en")
         }
-        FILTER (REGEX(STR(?name), "{{ search_term }}", "i") || REGEX(STR(?alias), "{{ search_term }}", "i"))
+        FILTER (REGEX(STR(?name), "^{{ search_term }}") || REGEX(STR(?alias), "^{{ search_term }}"))
         {% endif %}
       }
       GROUP BY ?qls_entity

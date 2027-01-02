@@ -668,7 +668,7 @@ wikidata-qlever:
         ?qui_tmp_1 ?qui_tmp_2 ?qls_entity .
         ?qui_tmp_1 @en@rdfs:label ?name .
         OPTIONAL { ?qui_tmp_1 @en@skos:altLabel ?alias }
-        FILTER (REGEX(STR(?name), "{{ search_term }}", "i") || REGEX(STR(?alias), "{{ search_term }}", "i"))
+        FILTER (REGEX(STR(?name), "^{{ search_term }}") || REGEX(STR(?alias), "^{{ search_term }}"))
         {% endif %}
       }
       GROUP BY ?qls_entity
@@ -704,7 +704,7 @@ wikidata-qlever:
         ?qui_tmp_1 ?qui_tmp_2 ?qls_entity .
         ?qui_tmp_1 @en@rdfs:label ?name .
         OPTIONAL { ?qui_tmp_1 @en@skos:altLabel ?alias }
-        FILTER (REGEX(STR(?name), "{{ search_term }}", "i") || REGEX(STR(?alias), "{{ search_term }}", "i"))
+        FILTER (REGEX(STR(?name), "^{{ search_term }}") || REGEX(STR(?alias), "^{{ search_term }}"))
         {% endif %}
       }
       GROUP BY ?qls_entity
@@ -734,7 +734,7 @@ wikidata-qlever:
         ?qui_tmp_1 ?qui_tmp_2 ?qls_entity .
         ?qui_tmp_1 @en@rdfs:label ?name .
         ?qui_tmp_1 @en@skos:altLabel ?alias .
-        FILTER (REGEX(STR(?name), "{{ search_term }}", "i") || REGEX(STR(?alias), "{{ search_term }}", "i"))
+        FILTER (REGEX(STR(?name), "^{{ search_term }}") || REGEX(STR(?alias), "^{{ search_term }}"))
         {% endif %}
       } GROUP BY ?qls_entity ORDER BY DESC(?qls_count)
       LIMIT {{ limit }} OFFSET {{ offset }}
